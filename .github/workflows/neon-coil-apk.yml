@@ -1,0 +1,57 @@
+name: Neon Coil APK
+
+on:
+  push:
+    paths:
+      - "neon-coil/**"
+      - ".github/workflows/neon-coil-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: neon-coil-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: neon-coil
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test the game rules
+        run: ./gradlew --no-daemon -p game-core test
+
+      - name: Build the APK
+        run: ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Collect files
+        run: cp app/build/outputs/apk/release/app-release.apk Neon-Coil.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Neon-Coil
+          path: neon-coil/Neon-Coil.apk
+
+      # A fixed release tag, replaced on every build, so the APK has a stable download page for phones.
+      - name: Publish the "neon-coil-latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete neon-coil-latest --cleanup-tag --yes || true
+          gh release create neon-coil-latest Neon-Coil.apk \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Neon Coil (latest build)" \
+            --notes "Android game built from ${GITHUB_SHA::7} (${GITHUB_REF_NAME}). On your phone, download Neon-Coil.apk and open it to install."

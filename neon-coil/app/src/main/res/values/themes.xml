@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="GameTheme" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:colorAccent">#8CF23C</item>
+        <item name="android:colorPrimary">#8CF23C</item>
+        <item name="android:colorPrimaryDark">#070B18</item>
+        <item name="android:statusBarColor">#070B18</item>
+        <item name="android:navigationBarColor">#070B18</item>
+    </style>
+
+    <color name="background">#070B18</color>
+    <color name="icon_background">#0B1024</color>
+    <string name="app_name">Neon Coil</string>
+</resources>
