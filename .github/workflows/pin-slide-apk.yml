@@ -1,0 +1,54 @@
+name: Pin Slide APK
+
+on:
+  push:
+    paths:
+      - "pin-slide/**"
+      - ".github/workflows/pin-slide-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pin-slide-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pin-slide
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build the APK
+        run: ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Collect files
+        run: cp app/build/outputs/apk/release/app-release.apk Pin-Slide.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pin-Slide
+          path: pin-slide/Pin-Slide.apk
+
+      # A fixed release tag, replaced on every build, so the APK has a stable download page for phones.
+      - name: Publish the "pin-slide-latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete pin-slide-latest --cleanup-tag --yes || true
+          gh release create pin-slide-latest Pin-Slide.apk \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Pin Slide (latest build)" \
+            --notes "Android game built from ${GITHUB_SHA::7} (${GITHUB_REF_NAME}). On your phone, download Pin-Slide.apk and open it to install."

@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Pin Slide</title>
+<style>
+  :root { --ink:#f6ead8; --gold:#f2b33d; --red:#e0533d; --blue:#3d8fe0; --bg:#1a120c; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow:hidden; touch-action:none; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  .hud { position:fixed; left:0; right:0; top:0; display:flex; gap:8px; padding:calc(env(safe-area-inset-top) + 8px) 10px 8px; align-items:stretch; pointer-events:none; }
+  .pl { flex:1; background:rgba(0,0,0,.45); border-radius:12px; padding:6px 10px; border:2px solid transparent; transition:border-color .2s, opacity .2s; opacity:.6; }
+  .pl.active { border-color:var(--gold); opacity:1; }
+  .pl .name { font-size:13px; font-weight:600; display:flex; align-items:center; gap:6px; white-space:nowrap; overflow:hidden; }
+  .pl .dot { width:10px; height:10px; border-radius:50%; flex:none; }
+  .pl .score { font-size:26px; font-weight:800; line-height:1.1; }
+  .mid { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:74px; pointer-events:auto; }
+  .mid .fr { font-size:12px; opacity:.8; }
+  .mid .frn { font-size:20px; font-weight:800; }
+  .iconbtn { margin-top:4px; background:rgba(255,255,255,.12); color:var(--ink); border:0; border-radius:8px; font-size:12px; padding:4px 8px; }
+  .toast { position:fixed; left:50%; top:42%; transform:translate(-50%,-50%) scale(.6); font-size:52px; font-weight:900; letter-spacing:2px; color:var(--gold); text-shadow:0 4px 0 #6b3a10, 0 8px 24px rgba(0,0,0,.6); opacity:0; pointer-events:none; transition:opacity .25s, transform .35s cubic-bezier(.2,1.6,.4,1); white-space:nowrap; }
+  .toast.show { opacity:1; transform:translate(-50%,-50%) scale(1); }
+  .hint { position:fixed; left:0; right:0; bottom:calc(env(safe-area-inset-bottom) + 14px); text-align:center; font-size:14px; opacity:.85; pointer-events:none; text-shadow:0 1px 3px #000; }
+  .screen { position:fixed; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; padding:24px; background:radial-gradient(ellipse at 50% 30%, #3a2717, #120b07 75%); overflow:auto; }
+  .screen.show { display:flex; }
+  .screen.dim { background:rgba(10,6,3,.82); }
+  h1 { font-size:46px; margin:0; letter-spacing:1px; color:var(--gold); text-shadow:0 4px 0 #6b3a10; }
+  .sub { opacity:.75; margin:6px 0 22px; text-align:center; }
+  .card { width:100%; max-width:380px; background:rgba(255,255,255,.06); border-radius:16px; padding:14px; margin-bottom:14px; }
+  .card h3 { margin:0 0 10px; font-size:14px; text-transform:uppercase; letter-spacing:1px; opacity:.7; }
+  .opp { display:flex; align-items:center; gap:12px; width:100%; padding:12px; margin:6px 0; border-radius:12px; border:2px solid transparent; background:rgba(255,255,255,.06); color:var(--ink); font-size:16px; text-align:left; }
+  .opp.sel { border-color:var(--gold); background:rgba(242,179,61,.14); }
+  .opp .av { width:40px; height:40px; border-radius:50%; display:grid; place-items:center; font-size:22px; flex:none; }
+  .opp small { display:block; opacity:.65; font-size:12px; }
+  .stars { margin-left:auto; color:var(--gold); font-size:13px; }
+  .big { width:100%; max-width:380px; padding:16px; border:0; border-radius:14px; background:var(--gold); color:#2a1606; font-size:20px; font-weight:800; margin:6px 0; }
+  .big.alt { background:rgba(255,255,255,.12); color:var(--ink); font-weight:600; font-size:16px; }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; text-align:center; }
+  .stats b { display:block; font-size:20px; }
+  .stats span { font-size:11px; opacity:.65; }
+  table.sc { border-collapse:collapse; width:100%; max-width:520px; font-size:11px; table-layout:fixed; margin-bottom:16px; }
+  table.sc th, table.sc td { border:1px solid rgba(255,255,255,.18); text-align:center; padding:3px 0; overflow:hidden; }
+  table.sc col.n { width:15%; } table.sc col.t { width:10%; }
+  table.sc th { font-weight:600; opacity:.7; }
+  table.sc td.nm { text-align:center; padding:0 2px; font-weight:600; white-space:nowrap; }
+  table.sc .rl { font-size:10px; opacity:.85; letter-spacing:0; white-space:nowrap; }
+  table.sc td.nm { white-space:normal; font-size:11px; }
+  table.sc .cum { font-weight:800; font-size:13px; }
+  .result { font-size:34px; font-weight:900; color:var(--gold); margin-bottom:6px; text-align:center; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="hud" id="hud" style="display:none">
+  <div class="pl" id="p0"><div class="name"><span class="dot" style="background:var(--blue)"></span><span id="n0">You</span></div><div class="score" id="s0">0</div></div>
+  <div class="mid"><div class="fr">FRAME</div><div class="frn" id="frn">1</div><button class="iconbtn" id="cardBtn">Scores</button></div>
+  <div class="pl" id="p1" style="text-align:right"><div class="name" style="justify-content:flex-end"><span id="n1">CPU</span><span class="dot" style="background:var(--red)"></span></div><div class="score" id="s1">0</div></div>
+</div>
+<div class="toast" id="toast"></div>
+<div class="hint" id="hint"></div>
+
+<!-- Main menu -->
+<div class="screen show" id="menu">
+  <h1>PIN SLIDE</h1>
+  <div class="sub">Slide the puck. Topple the pins.<br>Ten frames, bowling rules.</div>
+  <div class="card">
+    <h3>Choose your opponent</h3>
+    <div id="opps"></div>
+  </div>
+  <button class="big" id="playBtn">Play</button>
+  <div class="card" style="margin-top:8px">
+    <h3>Your record</h3>
+    <div class="stats" id="stats"></div>
+  </div>
+</div>
+
+<!-- Pause -->
+<div class="screen dim" id="pause">
+  <div class="result">Paused</div>
+  <button class="big" id="resumeBtn">Resume</button>
+  <button class="big alt" id="quitBtn">Quit to menu</button>
+</div>
+
+<!-- Scorecard / game over -->
+<div class="screen dim" id="card">
+  <div class="result" id="cardTitle">Scorecard</div>
+  <div class="sub" id="cardSub"></div>
+  <div style="width:100%;max-width:520px;overflow-x:auto"><table class="sc" id="scTable"></table></div>
+  <button class="big" id="cardOk">Continue</button>
+  <button class="big alt" id="cardMenu" style="display:none">Main menu</button>
+</div>
+
+<script>
+"use strict";
+// ---------- World constants (table units) ----------
+const W = 300, L = 1000, PR = 9, BR = 15;
+const PIN_GAP = 30, PIN_BACK_Y = 150, START_Y = 905, LAUNCH_LINE = 850;
+const DT = 1 / 120;
+const MAX_ANGLE = 0.32;
+
+const OPPONENTS = [
+  { id:"rex",   name:"Rookie Rex",    emoji:"🐣", color:"#e0533d", desc:"Just learning the ropes",   stars:"★☆☆", tries:6,  angErr:0.030, powErr:0.10, blunder:0.15 },
+  { id:"paula", name:"Pro Paula",     emoji:"🎯", color:"#e0533d", desc:"Steady and smart",          stars:"★★☆", tries:22, angErr:0.013, powErr:0.05, blunder:0.04 },
+  { id:"champ", name:"Champ Charlie", emoji:"👑", color:"#e0533d", desc:"Rarely misses the pocket",  stars:"★★★", tries:48, angErr:0.006, powErr:0.025, blunder:0.0 },
+  { id:"friend",name:"Friend",        emoji:"🧑", color:"#e0533d", desc:"Pass-and-play on one phone",stars:"2P",  human:true },
+];
+
+function pinSpots() {
+  const s = [], dy = PIN_GAP * 0.866;
+  for (let r = 0; r < 4; r++)
+    for (let i = 0; i <= r; i++)
+      s.push({ x: W / 2 + (i - r / 2) * PIN_GAP, y: PIN_BACK_Y + (3 - r) * dy });
+  return s;
+}
+const SPOTS = pinSpots();
+
+// ---------- Physics ----------
+function makeBody(x, y, r, m, kind) { return { x, y, vx:0, vy:0, r, m, kind, down:false, gone:false, fall:0 }; }
+
+function step(bodies) {
+  for (const b of bodies) {
+    if (b.gone) continue;
+    const sp = Math.hypot(b.vx, b.vy);
+    if (sp > 0) {
+      const dec = (b.kind === "puck" ? 250 : 700) * DT;
+      const ns = Math.max(0, sp - dec) * 0.9985;
+      if (ns < 2) { b.vx = b.vy = 0; } else { b.vx *= ns / sp; b.vy *= ns / sp; }
+      b.x += b.vx * DT; b.y += b.vy * DT;
+    }
+    if (b.x < 0 || b.x > W || b.y < 0 || b.y > L) { b.gone = true; b.vx = b.vy = 0; if (b.kind === "pin") b.down = true; }
+  }
+  let hits = 0;
+  for (let i = 0; i < bodies.length; i++) {
+    const a = bodies[i]; if (a.gone) continue;
+    for (let j = i + 1; j < bodies.length; j++) {
+      const b = bodies[j]; if (b.gone) continue;
+      const dx = b.x - a.x, dy = b.y - a.y, rr = a.r + b.r;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= rr * rr || d2 === 0) continue;
+      const d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
+      const ia = 1 / a.m, ib = 1 / b.m, over = rr - d;
+      a.x -= nx * over * ia / (ia + ib); a.y -= ny * over * ia / (ia + ib);
+      b.x += nx * over * ib / (ia + ib); b.y += ny * over * ib / (ia + ib);
+      const vr = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+      if (vr < 0) {
+        const jimp = -(1 + 0.75) * vr / (ia + ib);
+        a.vx -= jimp * ia * nx; a.vy -= jimp * ia * ny;
+        b.vx += jimp * ib * nx; b.vy += jimp * ib * ny;
+        if (a.kind === "pin") a.down = true;
+        if (b.kind === "pin") b.down = true;
+        hits = Math.max(hits, -vr);
+      }
+    }
+  }
+  return hits;
+}
+function moving(bodies) { return bodies.some(b => !b.gone && (b.vx || b.vy)); }
+
+function shotVelocity(angle, power) {
+  const s = 300 + power * 820;
+  return { vx: Math.sin(angle) * s, vy: -Math.cos(angle) * s };
+}
+
+// Run a shot to the end without drawing (used by the computer to plan its throw).
+function simulate(standing, shot) {
+  const bodies = standing.map(p => makeBody(p.x, p.y, PR, 1, "pin"));
+  const puck = makeBody(shot.x, START_Y, BR, 2.5, "puck");
+  Object.assign(puck, shotVelocity(shot.angle, shot.power));
+  bodies.push(puck);
+  for (let t = 0; t < 1200 && moving(bodies); t++) step(bodies);
+  return bodies.filter(b => b.kind === "pin" && b.down).length;
+}
+
+// ---------- Scoring ----------
+function frameScores(rolls) {
+  const out = []; let i = 0, total = 0;
+  for (let f = 0; f < 10; f++) {
+    if (i >= rolls.length) break;
+    if (rolls[i] === 10) {
+      if (rolls.length < i + 3) { out.push(null); break; }
+      total += 10 + rolls[i + 1] + rolls[i + 2]; i += 1;
+    } else {
+      if (rolls.length < i + 2) { out.push(null); break; }
+      if (rolls[i] + rolls[i + 1] === 10) {
+        if (rolls.length < i + 3) { out.push(null); break; }
+        total += 10 + rolls[i + 2];
+      } else total += rolls[i] + rolls[i + 1];
+      i += 2;
+    }
+    out.push(total);
+  }
+  return out;
+}
+function runningTotal(rolls) { const fs = frameScores(rolls).filter(v => v != null); return fs.length ? fs[fs.length - 1] : 0; }
+function rollMarks(frames) {
+  // frames: array of arrays of rolls for each frame
+  return frames.map((r, f) => {
+    if (f < 9) {
+      if (r[0] === 10) return ["", "X"];
+      return r.map((v, k) => k === 1 && r[0] + v === 10 ? "/" : v === 0 ? "-" : String(v));
+    }
+    const m = []; let rack = 10, left = 10;
+    r.forEach((v, k) => {
+      if (v === 10 && left === 10) m.push("X");
+      else if (k > 0 && left < 10 && v === left) m.push("/");
+      else m.push(v === 0 ? "-" : String(v));
+      left -= v; if (left === 0) left = 10;
+    });
+    return m;
+  });
+}
+
+// ---------- Persistence ----------
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem("pinslide") || "{}"); } catch { return {}; } },
+  set(v) { try { localStorage.setItem("pinslide", JSON.stringify(v)); } catch {} },
+};
+function stats() { return Object.assign({ played:0, won:0, best:0, strikes:0, opp:"rex" }, store.get()); }
+
+// ---------- Sound ----------
+let ac = null;
+function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch {} } return ac; }
+function clack(vol) {
+  const a = audio(); if (!a) return;
+  const n = a.sampleRate * 0.06, buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+  const src = a.createBufferSource(); src.buffer = buf;
+  const bp = a.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 1800 + Math.random() * 900; bp.Q.value = 3;
+  const g = a.createGain(); g.gain.value = Math.min(1, vol);
+  src.connect(bp).connect(g).connect(a.destination); src.start();
+}
+function tune(notes) {
+  const a = audio(); if (!a) return;
+  notes.forEach((f, k) => {
+    const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + k * 0.09;
+    o.type = "triangle"; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + 0.3);
+  });
+}
+function buzz(ms) { try { if (window.Android) Android.vibrate(ms); else if (navigator.vibrate) navigator.vibrate(ms); } catch {} }
+
+// ---------- Game state ----------
+const $ = id => document.getElementById(id);
+const cv = $("c"), ctx = cv.getContext("2d");
+let view = { s:1, ox:0, oy:0, w:0, h:0 };
+let G = null;           // current game
+let selOpp = stats().opp;
+
+function newGame() {
+  const opp = OPPONENTS.find(o => o.id === selOpp) || OPPONENTS[0];
+  G = {
+    opp,
+    players: [
+      { name: opp.human ? "Player 1" : "You", color:"#3d8fe0", human:true, frames:[] },
+      { name: opp.human ? "Player 2" : opp.name, color:"#e0533d", human:!!opp.human, frames:[] },
+    ],
+    turn: 0, frame: 0,
+    pins: [], puck: null, phase: "aim", // aim | rolling | settle | cpu | over
+    aim: null, puckX: W / 2, timer: 0, strikes: 0, fx: [],
+  };
+  for (const p of G.players) p.frames = Array.from({ length: 10 }, () => []);
+  rack();
+  $("n0").textContent = G.players[0].name; $("n1").textContent = G.players[1].name;
+  beginTurn();
+}
+function rack() { G.pins = SPOTS.map(s => makeBody(s.x, s.y, PR, 1, "pin")); }
+function cur() { return G.players[G.turn]; }
+function curRolls() { return cur().frames[G.frame]; }
+function allRolls(p) { return p.frames.flat(); }
+
+function beginTurn() {
+  G.puckX = W / 2; G.puck = null; G.aim = null; G.timer = 0;
+  if (cur().human) { G.phase = "aim"; hint(G.opp.human ? `${cur().name}: drag back from the puck to throw` : "Drag back from the puck, release to throw"); }
+  else { G.phase = "cpu"; hint(`${cur().name} is thinking…`); setTimeout(cpuPlan, 650); }
+  updHud();
+}
+
+function throwPuck(angle, power) {
+  G.puck = makeBody(G.puckX, START_Y, BR, 2.5, "puck");
+  Object.assign(G.puck, shotVelocity(angle, power));
+  G.phase = "rolling"; G.timer = 0; G.aim = null; hint("");
+  for (const p of G.pins) p.down = false;
+  tune([180]);
+}
+
+function shotDone() {
+  const knocked = G.pins.filter(p => p.down).length;
+  const r = curRolls(); r.push(knocked);
+  const f = G.frame, n = r.length;
+  let msg = "", frameOver = false, reset = false;
+  const standingAfter = G.pins.length - knocked;
+  if (knocked === 10 && G.pins.length === 10) { msg = "STRIKE!"; if (cur().human) G.strikes++; tune([523, 659, 784, 1047]); buzz(60); }
+  else if (standingAfter === 0) { msg = "SPARE!"; tune([523, 784, 1047]); buzz(40); }
+  else if (knocked === 0) msg = G.puck && G.puck.gone && G.puck.x > 0 && G.puck.x < W ? "Miss" : "Gutter";
+  else msg = String(knocked);
+  toast(msg, msg.length > 3);
+
+  if (f < 9) {
+    if (n === 1 && knocked === 10) frameOver = true;
+    else if (n === 2) frameOver = true;
+  } else {
+    if (n === 1) { if (knocked === 10) reset = true; }
+    else if (n === 2) {
+      if (r[0] === 10) { if (standingAfter === 0) reset = true; }
+      else if (r[0] + r[1] === 10) reset = true;
+      else frameOver = true;
+    } else frameOver = true;
+  }
+  updHud();
+  setTimeout(() => {
+    G.pins = G.pins.filter(p => !p.down);
+    if (frameOver) {
+      if (G.turn === 0) { G.turn = 1; }
+      else { G.turn = 0; G.frame++; }
+      if (G.frame >= 10) return gameOver();
+      rack();
+    } else if (reset || G.pins.length === 0) rack();
+    beginTurn();
+  }, 1100);
+}
+
+// ---------- Computer opponent ----------
+function gauss() { return (Math.random() + Math.random() + Math.random() - 1.5) / 0.5; }
+function cpuPlan() {
+  if (!G || G.phase !== "cpu") return;
+  const o = G.opp, standing = G.pins.map(p => ({ x:p.x, y:p.y }));
+  let best = null, bestScore = -1;
+  for (let k = 0; k < o.tries; k++) {
+    const t = standing[Math.floor(Math.random() * standing.length)];
+    const x = Math.max(BR + 4, Math.min(W - BR - 4, W / 2 + (Math.random() - 0.5) * (W - 60)));
+    const tx = t.x + (Math.random() - 0.5) * 24, ty = t.y + 10;
+    const angle = Math.atan2(tx - x, START_Y - ty);
+    if (Math.abs(angle) > MAX_ANGLE) continue;
+    const power = 0.55 + Math.random() * 0.45;
+    const shot = { x, angle, power };
+    const sc = simulate(standing, shot) + Math.random() * 0.1;
+    if (sc > bestScore) { bestScore = sc; best = shot; }
+    if (sc >= standing.length) break;
+  }
+  if (!best) best = { x: W / 2, angle: 0, power: 0.8 };
+  let ang = best.angle + gauss() * o.angErr, pow = best.power + gauss() * o.powErr;
+  if (Math.random() < o.blunder) ang += (Math.random() < 0.5 ? -1 : 1) * (0.05 + Math.random() * 0.08);
+  pow = Math.max(0.35, Math.min(1, pow)); ang = Math.max(-MAX_ANGLE, Math.min(MAX_ANGLE, ang));
+  // Animate: slide puck into place, show the aim, then throw.
+  const startX = G.puckX, t0 = performance.now();
+  const anim = now => {
+    if (!G || G.phase !== "cpu") return;
+    const u = Math.min(1, (now - t0) / 550);
+    G.puckX = startX + (best.x - startX) * (1 - Math.pow(1 - u, 3));
+    if (u < 1) return requestAnimationFrame(anim);
+    G.aim = { angle: ang, power: pow };
+    setTimeout(() => { if (G && G.phase === "cpu") throwPuck(ang, pow); }, 600);
+  };
+  requestAnimationFrame(anim);
+}
+
+function gameOver() {
+  G.phase = "over";
+  const a = runningTotal(allRolls(G.players[0])), b = runningTotal(allRolls(G.players[1]));
+  const st = stats();
+  if (!G.opp.human) {
+    st.played++; if (a > b) st.won++; st.best = Math.max(st.best, a); st.strikes += G.strikes; store.set(st);
+  }
+  let title;
+  if (G.opp.human) title = a === b ? "It's a tie!" : `${a > b ? G.players[0].name : G.players[1].name} wins!`;
+  else title = a > b ? "You win! 🏆" : a === b ? "It's a tie!" : `${G.opp.name} wins`;
+  showCard(title, `${a} – ${b}`, true);
+  if (a > b || G.opp.human) tune([392, 523, 659, 784, 1047]);
+  renderStats();
+}
+
+// ---------- UI ----------
+let toastT = 0;
+function toast(t, big) { const e = $("toast"); e.textContent = t; e.style.fontSize = big ? "52px" : "40px"; e.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("show"), 900); }
+function hint(t) { $("hint").textContent = t; }
+function updHud() {
+  for (let i = 0; i < 2; i++) {
+    $("s" + i).textContent = runningTotal(allRolls(G.players[i]));
+    $("p" + i).classList.toggle("active", G.turn === i);
+  }
+  $("frn").textContent = Math.min(10, G.frame + 1);
+}
+function show(id, on) { $(id).classList.toggle("show", on); }
+
+function showCard(title, sub, final) {
+  $("cardTitle").textContent = title; $("cardSub").textContent = sub || "";
+  let h = '<colgroup><col class="n">' + "<col>".repeat(10) + '<col class="t"></colgroup><tr><th></th>' + Array.from({ length: 10 }, (_, i) => `<th>${i + 1}</th>`).join("") + "<th>Tot</th></tr>";
+  for (const p of G.players) {
+    const marks = rollMarks(p.frames), fs = frameScores(allRolls(p));
+    h += `<tr><td class="nm" rowspan="2"><span style="color:${p.color}">●</span><br>${p.name.split(" ")[0]}</td>` +
+      marks.map(m => `<td class="rl">${m.join(" ") || "&nbsp;"}</td>`).join("") +
+      `<td class="cum" rowspan="2">${runningTotal(allRolls(p))}</td></tr><tr>` +
+      Array.from({ length: 10 }, (_, i) => `<td class="cum">${fs[i] ?? ""}</td>`).join("") + "</tr>";
+  }
+  $("scTable").innerHTML = h;
+  $("cardOk").textContent = final ? "Play again" : "Continue";
+  $("cardMenu").style.display = final ? "" : "none";
+  show("card", true);
+}
+
+function renderOpps() {
+  $("opps").innerHTML = OPPONENTS.map(o => `<button class="opp ${o.id === selOpp ? "sel" : ""}" data-id="${o.id}">
+    <span class="av" style="background:${o.human ? "#3d8fe0" : "#5a3a22"}">${o.emoji}</span>
+    <span>${o.name}<small>${o.desc}</small></span><span class="stars">${o.stars}</span></button>`).join("");
+  $("opps").querySelectorAll(".opp").forEach(b => b.onclick = () => {
+    selOpp = b.dataset.id; const st = stats(); st.opp = selOpp; store.set(st); renderOpps();
+  });
+}
+function renderStats() {
+  const s = stats();
+  $("stats").innerHTML = [["Played", s.played], ["Won", s.won], ["Best", s.best], ["Strikes", s.strikes]]
+    .map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join("");
+}
+
+function startGame() { audio(); show("menu", false); show("card", false); $("hud").style.display = "flex"; newGame(); }
+function toMenu() { G = null; show("pause", false); show("card", false); $("hud").style.display = "none"; hint(""); renderStats(); show("menu", true); }
+$("playBtn").onclick = startGame;
+$("resumeBtn").onclick = () => show("pause", false);
+$("quitBtn").onclick = toMenu;
+$("cardBtn").onclick = () => G && G.phase !== "over" && showCard("Scorecard", G.opp.human ? "" : `vs ${G.opp.name}`, false);
+$("cardOk").onclick = () => { if (G && G.phase === "over") startGame(); else show("card", false); };
+$("cardMenu").onclick = toMenu;
+
+// Android back button: returns true when handled.
+window.onAndroidBack = function () {
+  if ($("card").classList.contains("show")) { if (G && G.phase === "over") toMenu(); else show("card", false); return true; }
+  if ($("pause").classList.contains("show")) { show("pause", false); return true; }
+  if (G) { show("pause", true); return true; }
+  return false;
+};
+
+// ---------- Input ----------
+function toWorld(e) { return { x: (e.clientX - view.ox) / view.s, y: (e.clientY - view.oy) / view.s }; }
+let drag = null;
+cv.addEventListener("pointerdown", e => {
+  if (!G || G.phase !== "aim" || !cur().human) return;
+  const p = toWorld(e);
+  if (Math.hypot(p.x - G.puckX, p.y - START_Y) < BR * 3) drag = { mode: "aim", sx: p.x, sy: p.y };
+  else if (p.y > LAUNCH_LINE - 30) { drag = { mode: "move" }; G.puckX = clampX(p.x); }
+  else return;
+  cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener("pointermove", e => {
+  if (!drag || !G || G.phase !== "aim") return;
+  const p = toWorld(e);
+  if (drag.mode === "move") { G.puckX = clampX(p.x); return; }
+  const dx = G.puckX - p.x, dy = START_Y - p.y;        // pull back => throw forward
+  const len = Math.hypot(dx, dy);
+  if (len < 12 || dy > 0) { G.aim = null; return; }
+  let angle = Math.atan2(dx, -dy);
+  angle = Math.max(-MAX_ANGLE, Math.min(MAX_ANGLE, angle));
+  G.aim = { angle, power: Math.min(1, len / 190) };
+});
+const endDrag = () => {
+  if (drag && drag.mode === "aim" && G && G.phase === "aim" && G.aim && G.aim.power > 0.08) throwPuck(G.aim.angle, G.aim.power);
+  else if (G && G.phase === "aim") G.aim = null;
+  drag = null;
+};
+cv.addEventListener("pointerup", endDrag);
+cv.addEventListener("pointercancel", () => { drag = null; if (G) G.aim = null; });
+function clampX(x) { return Math.max(BR + 2, Math.min(W - BR - 2, x)); }
+
+// ---------- Rendering ----------
+function resize() {
+  const dpr = window.devicePixelRatio || 1, w = innerWidth, h = innerHeight;
+  cv.width = w * dpr; cv.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const top = 78, bottom = 40;
+  const s = Math.min((w - 24) / (W + 24), (h - top - bottom) / L);
+  view = { s, w, h, ox: (w - W * s) / 2, oy: top + (h - top - bottom - L * s) / 2 };
+}
+addEventListener("resize", resize); resize();
+
+function drawTable() {
+  const { s, ox, oy } = view;
+  ctx.save(); ctx.translate(ox, oy); ctx.scale(s, s);
+  // frame / shadow
+  ctx.fillStyle = "#0d0805"; roundRect(-14, -14, W + 28, L + 28, 18); ctx.fill();
+  ctx.fillStyle = "#4a2c16"; roundRect(-10, -10, W + 20, L + 20, 14); ctx.fill();
+  // wood
+  const g = ctx.createLinearGradient(0, 0, W, 0);
+  g.addColorStop(0, "#c98f52"); g.addColorStop(0.5, "#e8bf85"); g.addColorStop(1, "#c98f52");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, L);
+  ctx.strokeStyle = "rgba(90,50,20,.18)"; ctx.lineWidth = 1;
+  for (let x = 20; x < W; x += 20) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, L); ctx.stroke(); }
+  for (let k = 0; k < 40; k++) { const x = (k * 20) % W, y = (k * 137) % L; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 20, y); ctx.stroke(); }
+  // gloss
+  const gl = ctx.createLinearGradient(0, 0, 0, L);
+  gl.addColorStop(0, "rgba(255,255,255,.10)"); gl.addColorStop(.5, "rgba(255,255,255,0)"); gl.addColorStop(1, "rgba(0,0,0,.10)");
+  ctx.fillStyle = gl; ctx.fillRect(0, 0, W, L);
+  // aiming arrows
+  ctx.fillStyle = "rgba(110,55,20,.55)";
+  for (let i = -3; i <= 3; i++) { const x = W / 2 + i * 32, y = 600 + Math.abs(i) * 14; ctx.beginPath(); ctx.moveTo(x, y - 12); ctx.lineTo(x - 6, y + 4); ctx.lineTo(x + 6, y + 4); ctx.fill(); }
+  // launch zone
+  ctx.fillStyle = "rgba(60,30,10,.12)"; ctx.fillRect(0, LAUNCH_LINE, W, L - LAUNCH_LINE);
+  ctx.strokeStyle = "rgba(160,40,30,.8)"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(0, LAUNCH_LINE); ctx.lineTo(W, LAUNCH_LINE); ctx.stroke();
+  // pin deck
+  ctx.fillStyle = "rgba(255,240,210,.18)"; ctx.fillRect(0, PIN_BACK_Y - 40, W, 140);
+  ctx.fillStyle = "rgba(90,45,15,.35)";
+  for (const p of SPOTS) { ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, 7); ctx.fill(); }
+  ctx.restore();
+}
+
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+function drawPin(p) {
+  const { s, ox, oy } = view;
+  const alpha = p.gone ? Math.max(0, 1 - p.fall * 3) : 1;
+  if (alpha <= 0) return;
+  ctx.save(); ctx.translate(ox + p.x * s, oy + p.y * s); ctx.scale(s, s); ctx.globalAlpha = alpha;
+  if (p.down) {
+    // lying pin: a capsule along its last direction of travel
+    if (p.ang == null) p.ang = Math.random() * Math.PI;
+    if (p.vx || p.vy) p.ang = Math.atan2(p.vy, p.vx);
+    ctx.rotate(p.ang); const sc = p.gone ? 1 - p.fall : 1; ctx.scale(sc, sc);
+    ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(2, 3, 17, 7, 0, 0, 7); ctx.fill();
+    const g = ctx.createLinearGradient(0, -7, 0, 7); g.addColorStop(0, "#fff"); g.addColorStop(1, "#c9c2b8");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, 16, 6.5, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#d3362a"; ctx.fillRect(4, -6, 3, 12);
+  } else {
+    ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.arc(2, 3, PR, 0, 7); ctx.fill();
+    const g = ctx.createRadialGradient(-3, -3, 1, 0, 0, PR); g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#cfc8bd");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, PR, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#d3362a"; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(0, 0, PR * 0.62, 0, 7); ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(0, 0, PR * 0.35, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawPuck(x, y, color, alpha = 1) {
+  const { s, ox, oy } = view;
+  ctx.save(); ctx.translate(ox + x * s, oy + y * s); ctx.scale(s, s); ctx.globalAlpha = alpha;
+  ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.arc(3, 4, BR, 0, 7); ctx.fill();
+  const rim = ctx.createRadialGradient(-5, -5, 2, 0, 0, BR); rim.addColorStop(0, "#f4f4f4"); rim.addColorStop(1, "#7d8288");
+  ctx.fillStyle = rim; ctx.beginPath(); ctx.arc(0, 0, BR, 0, 7); ctx.fill();
+  const top = ctx.createRadialGradient(-3, -4, 1, 0, 0, BR * .75); top.addColorStop(0, shade(color, 40)); top.addColorStop(1, color);
+  ctx.fillStyle = top; ctx.beginPath(); ctx.arc(0, 0, BR * 0.72, 0, 7); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, 7); ctx.fill();
+  ctx.restore();
+}
+function shade(hex, amt) { const n = parseInt(hex.slice(1), 16); const c = k => Math.min(255, ((n >> k) & 255) + amt); return `rgb(${c(16)},${c(8)},${c(0)})`; }
+
+function drawAim() {
+  if (!G.aim) return;
+  const { s, ox, oy } = view, { angle, power } = G.aim;
+  const len = 120 + power * 520, dx = Math.sin(angle), dy = -Math.cos(angle);
+  const col = `hsl(${120 - power * 120},85%,55%)`;
+  ctx.save(); ctx.translate(ox, oy); ctx.scale(s, s);
+  ctx.setLineDash([8, 10]); ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.35)";
+  ctx.beginPath(); ctx.moveTo(G.puckX + 1, START_Y + 2); ctx.lineTo(G.puckX + dx * len + 1, START_Y + dy * len + 2); ctx.stroke();
+  ctx.strokeStyle = col; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(G.puckX, START_Y); ctx.lineTo(G.puckX + dx * len, START_Y + dy * len); ctx.stroke();
+  ctx.setLineDash([]);
+  const ex = G.puckX + dx * len, ey = START_Y + dy * len;
+  ctx.fillStyle = col; ctx.beginPath();
+  ctx.moveTo(ex + dx * 12, ey + dy * 12); ctx.lineTo(ex - dy * 8, ey + dx * 8); ctx.lineTo(ex + dy * 8, ey - dx * 8); ctx.fill();
+  // power bar
+  ctx.fillStyle = "rgba(0,0,0,.4)"; roundRect(W + 2, LAUNCH_LINE - 100, 8, 200, 4); ctx.fill();
+  ctx.fillStyle = col; roundRect(W + 2, LAUNCH_LINE + 100 - 200 * power, 8, 200 * power, 4); ctx.fill();
+  ctx.restore();
+}
+
+// ---------- Main loop ----------
+let last = performance.now(), acc = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  ctx.fillStyle = "#1a120c"; ctx.fillRect(0, 0, view.w, view.h);
+  drawTable();
+  if (G) {
+    const paused = $("pause").classList.contains("show");
+    if (G.phase === "rolling" && !paused) {
+      acc += dt;
+      const bodies = G.pins.concat([G.puck]);
+      while (acc >= DT) {
+        const hit = step(bodies); acc -= DT; G.timer += DT;
+        if (hit > 40) { clack(hit / 500); if (hit > 200) buzz(12); }
+      }
+      if (!moving(bodies) || G.timer > 9) { G.phase = "settle"; acc = 0; setTimeout(shotDone, 350); }
+    }
+    for (const p of G.pins) { if (p.gone) p.fall = Math.min(1, p.fall + dt); drawPin(p); }
+    if (G.puck) { if (G.puck.gone) G.puck.fall = Math.min(1, G.puck.fall + dt * 2); if (G.puck.fall < 1) drawPuck(G.puck.x, G.puck.y, cur().color, 1 - G.puck.fall); }
+    else if (G.phase === "aim" || G.phase === "cpu") {
+      drawAim();
+      drawPuck(G.puckX, START_Y, cur().color);
+    }
+  } else {
+    // menu backdrop: a static rack
+    for (const s of SPOTS) drawPin({ x:s.x, y:s.y, down:false });
+    drawPuck(W / 2, START_Y, "#3d8fe0");
+  }
+  requestAnimationFrame(frame);
+}
+renderOpps(); renderStats();
+requestAnimationFrame(frame);
+
+// Test hooks (harmless in the app).
+window.__pinslide = { simulate, frameScores, rollMarks, get G() { return G; }, SPOTS, throwPuck: (a, p) => throwPuck(a, p) };
+</script>
+</body>
+</html>

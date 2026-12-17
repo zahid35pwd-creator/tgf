@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 108dp adaptive icon: a pin triangle above a sliding puck. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- lane -->
+    <path android:fillColor="#E8BF85" android:pathData="M40,26 L68,26 L72,84 L36,84 Z" />
+    <!-- pins: back row to head pin -->
+    <path android:fillColor="#FFFFFF" android:strokeColor="#D3362A" android:strokeWidth="1.2"
+        android:pathData="M45,34 m-2.6,0 a2.6,2.6 0,1 0,5.2 0 a2.6,2.6 0,1 0,-5.2 0
+        M51.3,34 m-2.6,0 a2.6,2.6 0,1 0,5.2 0 a2.6,2.6 0,1 0,-5.2 0
+        M57.6,34 m-2.6,0 a2.6,2.6 0,1 0,5.2 0 a2.6,2.6 0,1 0,-5.2 0
+        M63.9,34 m-2.6,0 a2.6,2.6 0,1 0,5.2 0 a2.6,2.6 0,1 0,-5.2 0
+        M48.2,39.5 m-2.6,0 a2.6,2.6 0,1 0,5.2 0 a2.6,2.6 0,1 0,-5.2 0
+        M54.5,39.5 m-2.6,0 a2.6,2.6 0,1 0,5.2 0 a2.6,2.6 0,1 0,-5.2 0
+        M60.8,39.5 m-2.6,0 a2.6,2.6 0,1 0,5.2 0 a2.6,2.6 0,1 0,-5.2 0
+        M51.3,45 m-2.6,0 a2.6,2.6 0,1 0,5.2 0 a2.6,2.6 0,1 0,-5.2 0
+        M57.6,45 m-2.6,0 a2.6,2.6 0,1 0,5.2 0 a2.6,2.6 0,1 0,-5.2 0
+        M54.5,50.5 m-2.6,0 a2.6,2.6 0,1 0,5.2 0 a2.6,2.6 0,1 0,-5.2 0" />
+    <!-- puck -->
+    <path android:fillColor="#9AA0A6" android:pathData="M54,72 m-9,0 a9,9 0,1 0,18 0 a9,9 0,1 0,-18 0" />
+    <path android:fillColor="#3D8FE0" android:pathData="M54,72 m-6.4,0 a6.4,6.4 0,1 0,12.8 0 a6.4,6.4 0,1 0,-12.8 0" />
+</vector>
