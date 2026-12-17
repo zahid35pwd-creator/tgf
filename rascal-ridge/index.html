@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rascal Ridge</title>
+<meta name="claude:search" content="Rascal Ridge is a 2D physics driving game in the hill-climb genre: a goggled raccoon drives over endless hills, balancing gas and brake to avoid flipping while grabbing coins and fuel cans. Earn coins to upgrade engine, tyres, suspension and fuel tank, and unlock five vehicles and five stages from farm hills and desert dunes to an icy pass, a low-gravity moon and a volcanic ridge. Bright cartoon vector art with parallax landscapes, touch pedals and keyboard controls.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3fa9e6">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800;900&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="cv" aria-label="Game view"></canvas>
+
+<section id="hud" hidden>
+  <div class="hud-top">
+    <div class="pill fuel" id="fuelPill" aria-label="Fuel">
+      <svg class="ic" aria-hidden="true"><use href="#i-fuel"/></svg>
+      <div class="bar"><i id="fuelFill"></i></div>
+    </div>
+    <div class="dist" aria-live="off"><b id="distNow">0 m</b><span id="distBest"></span></div>
+    <div class="hud-right">
+      <div class="pill coins" id="coinPill"><svg class="ic" aria-hidden="true"><use href="#i-coin"/></svg><b id="coinNow">0</b></div>
+      <button class="round" id="pauseBtn" aria-label="Pause"><svg class="ic" aria-hidden="true"><use href="#i-pause"/></svg></button>
+    </div>
+  </div>
+  <div id="pops"></div>
+  <p class="keys-hint" id="keysHint">Hold <kbd>→</kbd> to drive, <kbd>←</kbd> to brake</p>
+  <div class="pedals">
+    <button class="pedal brake" id="brakeBtn" aria-label="Brake and reverse">
+      <svg viewBox="0 0 120 120" aria-hidden="true"><use href="#i-pedal-brake"/></svg><span>Brake</span>
+    </button>
+    <button class="pedal gas" id="gasBtn" aria-label="Gas">
+      <svg viewBox="0 0 120 120" aria-hidden="true"><use href="#i-pedal-gas"/></svg><span>Gas</span>
+    </button>
+  </div>
+</section>
+
+<section id="garage">
+  <header class="g-top">
+    <h1>Rascal Ridge</h1>
+    <div class="g-right">
+      <div class="pill coins"><svg class="ic" aria-hidden="true"><use href="#i-coin"/></svg><b id="bank">0</b></div>
+      <button class="round" id="soundBtn" aria-label="Sound on"><svg class="ic" aria-hidden="true"><use href="#i-sound"/></svg></button>
+      <button class="round" id="moreBtn" aria-label="Help and settings"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg></button>
+    </div>
+  </header>
+  <div class="panel">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-veh" data-tab="veh" aria-selected="true">Vehicles</button>
+      <button role="tab" id="tab-up" data-tab="up" aria-selected="false">Upgrades</button>
+      <button role="tab" id="tab-stage" data-tab="stage" aria-selected="false">Stages</button>
+    </div>
+    <div class="list" id="list" role="tabpanel"></div>
+  </div>
+  <div class="go">
+    <button id="driveBtn" class="btn primary drive"><span>Drive</span><small id="driveSub">Greenvale with the Mule</small></button>
+  </div>
+</section>
+
+<div class="modal" id="pauseM" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pauseT">
+    <h2 id="pauseT">Paused</h2>
+    <div class="col">
+      <button class="btn primary" id="resumeBtn">Resume</button>
+      <button class="btn" id="restartBtn">Restart run</button>
+      <button class="btn" id="quitBtn">Back to garage</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="overM" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="overT">
+    <h2 id="overT">Out of fuel</h2>
+    <div class="big"><b id="overDist">0 m</b><span class="badge" id="overBadge" hidden>New best</span></div>
+    <p class="sub" id="overSub"></p>
+    <div class="rows" id="overRows"></div>
+    <div class="total"><span>Coins earned</span><b id="overTotal">0</b></div>
+    <div class="row2">
+      <button class="btn" id="garageBtn">Garage</button>
+      <button class="btn primary" id="retryBtn">Drive again</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="helpM" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="helpT">
+    <h2 id="helpT">How to drive</h2>
+    <div class="how">
+      <div><svg viewBox="0 0 120 120" aria-hidden="true"><use href="#i-pedal-gas"/></svg><p><b>Gas</b> <kbd>→</kbd> or <kbd>D</kbd> drives forward. In the air it tilts you back.</p></div>
+      <div><svg viewBox="0 0 120 120" aria-hidden="true"><use href="#i-pedal-brake"/></svg><p><b>Brake</b> <kbd>←</kbd> or <kbd>A</kbd> slows and reverses. In the air it tilts you forward.</p></div>
+    </div>
+    <p class="tip">Grab fuel cans before the tank runs dry, and keep the raccoon's head off the ground. Flips and big air pay bonus coins.</p>
+    <button class="btn primary" id="helpOk">Let's go</button>
+  </div>
+</div>
+
+<div class="modal" id="setM" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setT">
+    <h2 id="setT">Settings</h2>
+    <div class="col">
+      <button class="btn" id="howBtn">How to drive</button>
+      <claude-share></claude-share>
+      <button class="btn" id="resetBtn">Reset progress</button>
+      <p class="warn" id="resetAsk" hidden>This wipes coins, vehicles, upgrades and records on this device.</p>
+      <button class="btn danger" id="resetYes" hidden>Yes, reset everything</button>
+      <button class="btn primary" id="setClose">Close</button>
+    </div>
+  </div>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-coin" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#cf9418" stroke="#2a2633" stroke-width="2.5"/><circle cx="15" cy="15" r="10.5" fill="#ffd447"/><path d="M15 7.5l2.2 4.6 5 .6-3.7 3.4 1 5-4.5-2.5-4.5 2.5 1-5-3.7-3.4 5-.6z" fill="#cf9418"/></symbol>
+    <symbol id="i-fuel" viewBox="0 0 32 32"><path d="M9 6h7v3H9z" fill="#3a3440" stroke="#2a2633" stroke-width="2"/><rect x="6" y="9" width="20" height="20" rx="3" fill="#ef4a3a" stroke="#2a2633" stroke-width="2.5"/><path d="M10 13l12 12M22 13L10 25" stroke="#b32820" stroke-width="2.5"/><rect x="19" y="4" width="5" height="6" rx="1" fill="#ffd23f" stroke="#2a2633" stroke-width="2"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 32 32"><rect x="8" y="7" width="6" height="18" rx="2" fill="#2a2633"/><rect x="18" y="7" width="6" height="18" rx="2" fill="#2a2633"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 32 32"><path d="M5 12h5l7-6v20l-7-6H5z" fill="#2a2633"/><path d="M21 11c2 2.5 2 7.5 0 10M24.5 8c4 4.5 4 11.5 0 16" fill="none" stroke="#2a2633" stroke-width="2.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 32 32"><path d="M5 12h5l7-6v20l-7-6H5z" fill="#2a2633"/><path d="M21 12l7 8M28 12l-7 8" stroke="#e8413a" stroke-width="3" stroke-linecap="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 32 32"><path d="M14 3h4l.8 3.6 2.6 1.1 3.1-2 2.8 2.8-2 3.1 1.1 2.6L30 14v4l-3.6.8-1.1 2.6 2 3.1-2.8 2.8-3.1-2-2.6 1.1L18 30h-4l-.8-3.6-2.6-1.1-3.1 2-2.8-2.8 2-3.1-1.1-2.6L2 18v-4l3.6-.8 1.1-2.6-2-3.1 2.8-2.8 3.1 2 2.6-1.1z" fill="#2a2633"/><circle cx="16" cy="16" r="5" fill="#fff"/></symbol>
+    <symbol id="i-engine" viewBox="0 0 32 32"><rect x="5" y="11" width="18" height="14" rx="2" fill="#ff6a2b" stroke="#2a2633" stroke-width="2.5"/><path d="M9 11V7h8v4M23 15h4v6h-4M5 16H2" fill="none" stroke="#2a2633" stroke-width="2.5" stroke-linejoin="round"/><path d="M15 13l-4 6h4l-2 5 5-7h-4l2-4z" fill="#ffd23f"/></symbol>
+    <symbol id="i-tire" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="#3a3641" stroke="#2a2633" stroke-width="2.5"/><circle cx="16" cy="16" r="6.5" fill="#d8dde6" stroke="#2a2633" stroke-width="2"/><path d="M16 3v4M16 25v4M3 16h4M25 16h4M7 7l3 3M22 22l3 3M25 7l-3 3M10 22l-3 3" stroke="#6b6676" stroke-width="2"/></symbol>
+    <symbol id="i-susp" viewBox="0 0 32 32"><path d="M8 4h16M8 28h16" stroke="#2a2633" stroke-width="3" stroke-linecap="round"/><path d="M16 4v3l-7 2.5 14 3-14 3 14 3-14 3 7 2.5v3" fill="none" stroke="#17a596" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 32 32"><rect x="6" y="14" width="20" height="15" rx="3" fill="#2a2633"/><path d="M10 14v-4a6 6 0 0 1 12 0v4" fill="none" stroke="#2a2633" stroke-width="3"/><circle cx="16" cy="21" r="2.5" fill="#fff"/></symbol>
+    <symbol id="i-pedal-gas" viewBox="0 0 120 120"><rect x="30" y="6" width="60" height="108" rx="16" fill="#ff6a2b" stroke="#2a2633" stroke-width="6"/><path d="M42 26h36M42 42h36M42 58h36M42 74h36M42 90h36" stroke="#c94a12" stroke-width="7" stroke-linecap="round"/></symbol>
+    <symbol id="i-pedal-brake" viewBox="0 0 120 120"><rect x="10" y="30" width="100" height="70" rx="16" fill="#8b97a6" stroke="#2a2633" stroke-width="6"/><path d="M28 50h64M28 65h64M28 80h64" stroke="#5f6b7a" stroke-width="7" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
+<script src="js/util.js"></script>
+<script src="js/physics.js"></script>
+<script src="js/data.js"></script>
+<script src="js/terrain.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/art.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
